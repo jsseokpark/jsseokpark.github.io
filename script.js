@@ -1,163 +1,33 @@
 (() => {
   'use strict';
+  const menuToggle=document.querySelector('.menu-toggle'); const primaryNav=document.querySelector('#primary-nav');
+  if(menuToggle&&primaryNav){menuToggle.addEventListener('click',()=>{const open=primaryNav.classList.toggle('is-open');menuToggle.setAttribute('aria-expanded',String(open));});primaryNav.addEventListener('click',event=>{if(event.target.matches('a')){primaryNav.classList.remove('is-open');menuToggle.setAttribute('aria-expanded','false');}});}
 
-  const menuToggle = document.querySelector('.menu-toggle');
-  const primaryNav = document.querySelector('#primary-nav');
-  if (menuToggle && primaryNav) {
-    menuToggle.addEventListener('click', () => {
-      const isOpen = primaryNav.classList.toggle('is-open');
-      menuToggle.setAttribute('aria-expanded', String(isOpen));
-    });
-    primaryNav.addEventListener('click', (event) => {
-      if (event.target.matches('a')) {
-        primaryNav.classList.remove('is-open');
-        menuToggle.setAttribute('aria-expanded', 'false');
-      }
-    });
+  const canvas=document.querySelector('#shooter-canvas');
+  if(canvas){
+    const ctx=canvas.getContext('2d'); const scoreEl=document.querySelector('#shooter-score'); const highEl=document.querySelector('#shooter-high-score'); const waveEl=document.querySelector('#shooter-wave'); const livesEl=document.querySelector('#shooter-lives'); const status=document.querySelector('#shooter-status'); const start=document.querySelector('#shooter-start'); const pause=document.querySelector('#shooter-pause'); const restart=document.querySelector('#shooter-restart'); const keys=new Set(); let state='idle'; let frame=null; let last=0; let cooldown=0; let player; let bullets; let enemies; let score; let high=Number.parseInt(localStorage.getItem('developer-shooter-high-score')||'0',10)||0; let wave; let lives;
+    const hud=()=>{scoreEl.textContent=String(score);highEl.textContent=String(high);waveEl.textContent=String(wave);livesEl.textContent=String(lives);}; const say=text=>{status.textContent=text;};
+    function newWave(){enemies=[];const cols=Math.min(10,5+wave);const rows=Math.min(3,1+Math.floor(wave/2));for(let y=0;y<rows;y+=1)for(let x=0;x<cols;x+=1)enemies.push({x:70+x*55,y:48+y*32,w:24,h:18,dx:45+wave*3});}
+    function reset(){state='idle';player={x:320,y:374,w:30,h:22,speed:280};bullets=[];score=0;wave=1;lives=3;cooldown=0;newWave();hud();draw();}
+    function hit(a,b){return a.x<b.x+b.w&&a.x+(a.w||4)>b.x&&a.y<b.y+b.h&&a.y+(a.h||10)>b.y;}
+    function fire(){if(state!=='running'||cooldown>0)return;bullets.push({x:player.x,y:player.y-15,speed:420});cooldown=220;}
+    function finish(message){state='gameover';if(frame)cancelAnimationFrame(frame);frame=null;start.disabled=false;pause.disabled=true;say(message);draw();}
+    function loop(now){if(state!=='running')return;const dt=Math.min(50,now-last);last=now;cooldown=Math.max(0,cooldown-dt);if(keys.has('left'))player.x-=player.speed*dt/1000;if(keys.has('right'))player.x+=player.speed*dt/1000;player.x=Math.max(20,Math.min(620,player.x));if(keys.has('fire'))fire();bullets.forEach(b=>b.y-=b.speed*dt/1000);bullets=bullets.filter(b=>b.y>0);enemies.forEach(e=>{e.x+=e.dx*dt/1000;if(e.x<18||e.x>598){e.dx*=-1;e.y+=10;}});for(let i=bullets.length-1;i>=0;i-=1){const hitIndex=enemies.findIndex(e=>hit({...bullets[i],w:4,h:10},e));if(hitIndex>=0){bullets.splice(i,1);enemies.splice(hitIndex,1);score+=10;if(score>high){high=score;localStorage.setItem('developer-shooter-high-score',String(high));}}}if(enemies.some(e=>e.y+e.h>=player.y||hit(player,e))){lives-=1;if(lives<=0){finish('충돌했습니다. 게임 오버!');return;}newWave();}if(!enemies.length){wave+=1;newWave();}hud();draw();frame=requestAnimationFrame(loop);}
+    function draw(){ctx.fillStyle='#061329';ctx.fillRect(0,0,640,420);ctx.fillStyle='#9ecbff';for(let i=0;i<42;i+=1)ctx.fillRect((i*97)%640,(i*53)%420,2,2);if(player){ctx.fillStyle='#65a8ff';ctx.beginPath();ctx.moveTo(player.x,player.y-14);ctx.lineTo(player.x-16,player.y+12);ctx.lineTo(player.x+16,player.y+12);ctx.closePath();ctx.fill();}ctx.fillStyle='#f8d36a';bullets.forEach(b=>ctx.fillRect(b.x-2,b.y,4,10));enemies.forEach(e=>{ctx.fillStyle='#f0797b';ctx.fillRect(e.x-12,e.y-9,24,18);ctx.fillStyle='#ffd36b';ctx.fillRect(e.x-4,e.y-3,8,6);});}
+    function startGame(){if(frame)cancelAnimationFrame(frame);reset();state='running';start.disabled=true;pause.disabled=false;pause.textContent='일시정지';say('비행 중');last=performance.now();frame=requestAnimationFrame(loop);}
+    function toggle(){if(state==='running'){state='paused';if(frame)cancelAnimationFrame(frame);frame=null;pause.textContent='계속하기';say('일시정지됨');}else if(state==='paused'){state='running';pause.textContent='일시정지';say('비행 중');last=performance.now();frame=requestAnimationFrame(loop);}}
+    const keyMap={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',' ':'fire'}; document.addEventListener('keydown',event=>{if(keyMap[event.key]){event.preventDefault();keys.add(keyMap[event.key]);}});document.addEventListener('keyup',event=>{if(keyMap[event.key])keys.delete(keyMap[event.key]);});document.querySelectorAll('[data-shooter-control]').forEach(button=>{const action=button.dataset.shooterControl;button.addEventListener('pointerdown',()=>{keys.add(action);if(action==='fire')fire();});button.addEventListener('pointerup',()=>keys.delete(action));button.addEventListener('pointerleave',()=>keys.delete(action));});start.addEventListener('click',startGame);pause.addEventListener('click',toggle);restart.addEventListener('click',startGame);reset();
   }
 
-  const board = document.querySelector('#game-board');
-  if (!board) return;
-  const scoreEl = document.querySelector('#score');
-  const highScoreEl = document.querySelector('#high-score');
-  const difficultyEl = document.querySelector('#difficulty');
-  const statusEl = document.querySelector('#game-status');
-  const startButton = document.querySelector('#start-button');
-  const pauseButton = document.querySelector('#pause-button');
-  const restartButton = document.querySelector('#restart-button');
-  const SIZE = 20;
-  const ENEMY_COUNT = 4;
-  const ENEMY_LIFETIME = 6000;
-  const RESPAWN_DELAY = 2000;
-  const DIRECTIONS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
-  const cells = [];
-  let snake, direction, queuedDirection, food, enemies, explosions, score, highScore, running, paused, gameTimer, enemyTimer, explosionTimer, respawnTimer;
-
-  for (let i = 0; i < SIZE * SIZE; i += 1) {
-    const cell = document.createElement('div');
-    cell.className = 'cell';
-    cell.setAttribute('aria-hidden', 'true');
-    board.appendChild(cell);
-    cells.push(cell);
+  const board=document.querySelector('#tetris-board');
+  if(board){
+    const scoreEl=document.querySelector('#tetris-score');const highEl=document.querySelector('#tetris-high-score');const linesEl=document.querySelector('#tetris-lines');const status=document.querySelector('#tetris-status');const start=document.querySelector('#tetris-start');const pause=document.querySelector('#tetris-pause');const restart=document.querySelector('#tetris-restart');const W=10;const H=20;const pieces=[[[1,1,1,1]],[[1,1],[1,1]],[[0,1,0],[1,1,1]],[[1,0,0],[1,1,1]],[[0,0,1],[1,1,1]],[[1,1,0],[0,1,1]],[[0,1,1],[1,1,0]]];const cells=[];let grid;let piece;let pieceType;let px;let py;let score;let high=Number.parseInt(localStorage.getItem('developer-tetris-high-score')||'0',10)||0;let lines;let state='idle';let timer=null;for(let i=0;i<W*H;i+=1){const cell=document.createElement('div');cell.className='tetris-cell';cell.setAttribute('aria-hidden','true');board.appendChild(cell);cells.push(cell);}
+    const say=text=>{status.textContent=text;};const hud=()=>{scoreEl.textContent=String(score);highEl.textContent=String(high);linesEl.textContent=String(lines);};const rotate=p=>p[0].map((_,i)=>p.map(row=>row[i]).reverse());const collide=(p=piece,x=px,y=py)=>p.some((row,dy)=>row.some((v,dx)=>v&&(x+dx<0||x+dx>=W||y+dy>=H||(y+dy>=0&&grid[y+dy][x+dx]))));
+    function draw(){cells.forEach(c=>c.className='tetris-cell');grid.forEach((row,y)=>row.forEach((v,x)=>{if(v){cells[y*W+x].classList.add('filled','tetris-color-'+(v-1));}}));if(piece)piece.forEach((row,y)=>row.forEach((v,x)=>{if(v&&py+y>=0)cells[(py+y)*W+px+x].classList.add('active','tetris-color-'+pieceType);}));}
+    function spawn(){pieceType=Math.floor(Math.random()*pieces.length);piece=pieces[pieceType].map(row=>row.slice());px=Math.floor((W-piece[0].length)/2);py=-1;if(collide()){state='gameover';clearInterval(timer);timer=null;start.disabled=false;pause.disabled=true;say('블록이 쌓였습니다. 게임 오버!');}}
+    function clearLines(){const kept=grid.filter(row=>row.some(v=>!v));const cleared=H-kept.length;while(kept.length<H)kept.unshift(Array(W).fill(0));grid=kept;if(cleared){lines+=cleared;score+=[0,100,300,500,800][cleared];if(score>high){high=score;localStorage.setItem('developer-tetris-high-score',String(high));}}}
+    function speed(){return Math.max(120,650-Math.floor(score/100)*50);}function restartTimer(){clearInterval(timer);timer=setInterval(drop,speed());}function lock(){piece.forEach((row,y)=>row.forEach((v,x)=>{if(v&&py+y>=0)grid[py+y][px+x]=pieceType+1;}));clearLines();spawn();hud();draw();if(state==='running')restartTimer();}function drop(){if(state!=='running')return;if(!collide(piece,px,py+1))py+=1;else lock();draw();}function move(dx){if(state==='running'&&!collide(piece,px+dx,py)){px+=dx;draw();}}function turn(){if(state==='running'){const next=rotate(piece);if(!collide(next,px,py)){piece=next;draw();}}}
+    function reset(){clearInterval(timer);timer=null;grid=Array.from({length:H},()=>Array(W).fill(0));score=0;lines=0;state='idle';spawn();hud();draw();}function startGame(){reset();state='running';start.disabled=true;pause.disabled=false;pause.textContent='일시정지';say('게임 진행 중');restartTimer();}function toggle(){if(state==='running'){state='paused';clearInterval(timer);pause.textContent='계속하기';say('일시정지됨');}else if(state==='paused'){state='running';pause.textContent='일시정지';say('게임 진행 중');restartTimer();}}
+    document.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(event.key))return;event.preventDefault();if(event.key==='ArrowLeft')move(-1);if(event.key==='ArrowRight')move(1);if(event.key==='ArrowUp')turn();if(event.key==='ArrowDown')drop();if(event.key===' '){while(state==='running'&&!collide(piece,px,py+1))py+=1;lock();}});document.querySelectorAll('[data-tetris-control]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.tetrisControl;if(action==='left')move(-1);if(action==='right')move(1);if(action==='rotate')turn();if(action==='down')drop();}));start.addEventListener('click',startGame);pause.addEventListener('click',toggle);restart.addEventListener('click',startGame);reset();
   }
-
-  const keyOf = (point) => `${point.x},${point.y}`;
-  const samePoint = (a, b) => a && b && a.x === b.x && a.y === b.y;
-  const inside = (point) => point.x >= 0 && point.x < SIZE && point.y >= 0 && point.y < SIZE;
-  const occupied = (point, includeFood = true) => snake.some((part) => samePoint(part, point)) || enemies.some((enemy) => samePoint(enemy, point)) || (includeFood && samePoint(food, point));
-  const randomPoint = () => ({ x: Math.floor(Math.random() * SIZE), y: Math.floor(Math.random() * SIZE) });
-  const freePoint = () => {
-    let point = randomPoint();
-    let attempts = 0;
-    while ((occupied(point) || explosions.some((blast) => samePoint(blast, point))) && attempts < 500) { point = randomPoint(); attempts += 1; }
-    return point;
-  };
-
-  function draw() {
-    cells.forEach((cell) => { cell.className = 'cell'; });
-    if (food) cells[food.y * SIZE + food.x].classList.add('food');
-    snake.forEach((part, index) => { cells[part.y * SIZE + part.x].classList.add(index === 0 ? 'snake-head' : 'snake'); });
-    enemies.forEach((enemy) => { cells[enemy.y * SIZE + enemy.x].classList.add('enemy'); });
-    explosions.forEach((blast) => { cells[blast.y * SIZE + blast.x].classList.add('explosion'); });
-  }
-
-  function clearTimers() {
-    [gameTimer, enemyTimer, explosionTimer, respawnTimer].forEach((timer) => { if (timer) clearTimeout(timer); });
-    gameTimer = null; enemyTimer = null; explosionTimer = null; respawnTimer = null;
-  }
-
-  function setStatus(message) { if (statusEl) statusEl.textContent = message; }
-  function updateHud() { scoreEl.textContent = String(score); highScoreEl.textContent = String(highScore); difficultyEl.textContent = String(Math.max(1, Math.floor(score / 50) + 1)); }
-
-  function resetState() {
-    clearTimers();
-    snake = [{ x:10, y:10 }, { x:9, y:10 }, { x:8, y:10 }];
-    direction = DIRECTIONS.right; queuedDirection = direction; enemies = []; explosions = []; score = 0; food = null; running = false; paused = false;
-    highScore = Number.parseInt(localStorage.getItem('developer-snake-high-score') || '0', 10) || 0;
-    food = freePoint();
-    spawnEnemies();
-    updateHud(); draw();
-  }
-
-  function spawnEnemies() {
-    enemies = [];
-    for (let i = 0; i < ENEMY_COUNT; i += 1) {
-      const point = freePoint();
-      const choices = Object.values(DIRECTIONS).filter((candidate) => inside({ x:point.x + candidate.x, y:point.y + candidate.y }));
-      enemies.push({ ...point, direction: choices[Math.floor(Math.random() * choices.length)] || DIRECTIONS.left });
-    }
-  }
-
-  function beginEnemyCycle() {
-    if (enemyTimer) clearInterval(enemyTimer);
-    enemyTimer = setInterval(moveEnemies, 420);
-    if (explosionTimer) clearTimeout(explosionTimer);
-    explosionTimer = setTimeout(explodeEnemies, ENEMY_LIFETIME);
-  }
-
-  function chooseEnemyDirection(enemy) {
-    const options = Object.values(DIRECTIONS).filter((candidate) => inside({ x:enemy.x + candidate.x, y:enemy.y + candidate.y }));
-    return options[Math.floor(Math.random() * options.length)] || enemy.direction;
-  }
-
-  function moveEnemies() {
-    if (!running || paused || explosions.length) return;
-    const next = enemies.map((enemy) => {
-      const candidateDirection = Math.random() < .35 ? chooseEnemyDirection(enemy) : enemy.direction;
-      const point = { x:enemy.x + candidateDirection.x, y:enemy.y + candidateDirection.y };
-      return inside(point) && !samePoint(point, food) ? { ...enemy, ...point, direction:candidateDirection } : { ...enemy, direction:chooseEnemyDirection(enemy) };
-    });
-    const collisions = new Set();
-    next.forEach((enemy, index) => { next.slice(index + 1).forEach((other, otherIndex) => { if (samePoint(enemy, other)) { collisions.add(index); collisions.add(index + otherIndex + 1); } }); });
-    enemies = next.filter((_, index) => !collisions.has(index));
-    if (enemies.length < 2 && running) { while (enemies.length < ENEMY_COUNT) { const point = freePoint(); enemies.push({ ...point, direction:chooseEnemyDirection({ ...point, direction:DIRECTIONS.left }) }); } }
-    draw();
-  }
-
-  function explodeEnemies() {
-    if (!running || paused) { explosionTimer = setTimeout(explodeEnemies, 500); return; }
-    explosions = enemies.map((enemy) => ({ x:enemy.x, y:enemy.y }));
-    enemies = [];
-    draw();
-    if (snake.some((part) => explosions.some((blast) => samePoint(part, blast)))) { endGame('폭발에 닿았습니다. 게임 오버!'); return; }
-    if (respawnTimer) clearTimeout(respawnTimer);
-    respawnTimer = setTimeout(() => { explosions = []; spawnEnemies(); beginEnemyCycle(); draw(); }, RESPAWN_DELAY);
-  }
-
-  function setDirection(nextDirection) {
-    const next = DIRECTIONS[nextDirection] || nextDirection;
-    if (!next || (next.x === -direction.x && next.y === -direction.y)) return;
-    queuedDirection = next;
-  }
-
-  function tick() {
-    if (!running || paused || explosions.length) return;
-    direction = queuedDirection;
-    const head = { x:snake[0].x + direction.x, y:snake[0].y + direction.y };
-    if (!inside(head) || snake.some((part) => samePoint(part, head)) || enemies.some((enemy) => samePoint(enemy, head))) { endGame('충돌했습니다. 게임 오버!'); return; }
-    snake.unshift(head);
-    if (samePoint(head, food)) { score += 10; food = freePoint(); } else { snake.pop(); }
-    if (score > highScore) { highScore = score; localStorage.setItem('developer-snake-high-score', String(highScore)); }
-    updateHud(); draw();
-  }
-
-  function scheduleTick() {
-    if (gameTimer) clearInterval(gameTimer);
-    const speed = Math.max(70, 180 - (Math.max(0, Math.floor(score / 50)) * 10));
-    gameTimer = setInterval(tick, speed);
-  }
-
-  function startGame() { resetState(); running = true; paused = false; startButton.disabled = true; pauseButton.disabled = false; pauseButton.textContent = '일시정지'; setStatus('게임 진행 중'); scheduleTick(); beginEnemyCycle(); }
-  function endGame(message) { running = false; paused = false; clearTimers(); startButton.disabled = false; pauseButton.disabled = true; setStatus(message); draw(); }
-  function togglePause() { if (!running) return; paused = !paused; pauseButton.textContent = paused ? '계속하기' : '일시정지'; setStatus(paused ? '일시정지됨' : '게임 진행 중'); }
-
-  document.addEventListener('keydown', (event) => {
-    const keyMap = { ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down', ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right' };
-    if (keyMap[event.key]) { event.preventDefault(); setDirection(keyMap[event.key]); }
-    if (event.key === ' ' && running) { event.preventDefault(); togglePause(); }
-    if (event.key === 'Enter' && !running) startGame();
-  });
-  document.querySelectorAll('[data-direction]').forEach((button) => { button.addEventListener('pointerdown', () => setDirection(button.dataset.direction)); });
-  startButton.addEventListener('click', startGame); pauseButton.addEventListener('click', togglePause); restartButton.addEventListener('click', startGame);
-  resetState();
 })();
